@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d2433">
+<meta name="color-scheme" content="dark light">
+<title>騎士帖（Kishi-chō）— 騎士の巡回</title>
+<meta name="description" content="チェスの騎士で盤の全マスを一度ずつ巡るパズル。5×5から8×8まで解放、今日の騎士、自己ベストと位。">
+<style>
+:root{
+  --bg:#141926; --surface:#1d2433; --surface2:#252e42; --ink:#f2ead8; --muted:#b9b29e;
+  --gold:#d9a441; --gold-ink:#2a1e05; --light-sq:#e8dcc0; --dark-sq:#8a6b4a;
+  --ok:#7fc97f; --bad:#e07a6a; --line:#3a4358; --radius:14px;
+  --shadow:0 1px 2px rgba(0,0,0,.35),0 10px 28px rgba(0,0,0,.35);
+}
+@media (prefers-color-scheme: light){
+  :root{ --bg:#efe9da; --surface:#faf6ec; --surface2:#f1e9d6; --ink:#26221a; --muted:#6b6350;
+    --line:#d8cfb8; --shadow:0 1px 2px rgba(60,50,20,.12),0 10px 24px rgba(60,50,20,.12); }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"Hiragino Kaku Gothic ProN","Yu Gothic UI","Noto Sans JP",system-ui,sans-serif;
+  line-height:1.6}
+.wrap{max-width:880px;margin:0 auto;padding:20px 16px 64px}
+header{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin:8px 0 4px}
+h1{font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
+  font-size:clamp(28px,6vw,40px);margin:0;letter-spacing:.06em}
+h1 .knight{color:var(--gold)}
+.sub{color:var(--muted);margin:0 0 16px}
+.rankbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 16px}
+.pill{background:var(--surface);border:1px solid var(--line);border-radius:999px;
+  padding:6px 14px;font-size:14px;box-shadow:var(--shadow)}
+.pill b{color:var(--gold);font-variant-numeric:tabular-nums}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:20px;align-items:start}
+@media (max-width:720px){.layout{grid-template-columns:minmax(0,1fr)}}
+.board-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+  padding:16px;box-shadow:var(--shadow)}
+.status{min-height:1.6em;margin:0 0 12px;font-weight:600}
+.status .warn{color:var(--bad)}
+.board{display:grid;gap:0;border:6px solid #5d4630;border-radius:8px;overflow:hidden;
+  width:min(100%,520px);margin:0 auto;aspect-ratio:1}
+.sq{border:0;padding:0;margin:0;min-height:44px;cursor:pointer;position:relative;
+  font:inherit;font-variant-numeric:tabular-nums;color:#3a2c1c;
+  display:flex;align-items:center;justify-content:center}
+.sq.light{background:var(--light-sq)} .sq.dark{background:var(--dark-sq);color:#f4ead2}
+.sq .num{font-size:clamp(11px,2.6vw,15px);opacity:.85}
+.sq .piece{font-size:clamp(26px,7vw,42px);line-height:1;color:#1c1710;
+  text-shadow:0 1px 0 rgba(255,255,255,.45)}
+.sq.dark .piece{color:#f7efdb;text-shadow:0 1px 2px rgba(0,0,0,.5)}
+.sq.legal::after{content:"";position:absolute;width:26%;height:26%;border-radius:50%;
+  background:rgba(38,90,40,.55);pointer-events:none}
+.sq.legal:hover{filter:brightness(1.08)}
+.sq.hint-sq{outline:3px solid var(--gold);outline-offset:-3px}
+.sq:disabled{cursor:default}
+.sq:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.controls{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;justify-content:center}
+button.act{min-height:48px;padding:10px 18px;border-radius:10px;border:1px solid var(--line);
+  background:var(--surface2);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
+button.act:hover{filter:brightness(1.07)}
+button.act.primary{background:var(--gold);color:var(--gold-ink);border-color:transparent}
+button.act:disabled{opacity:.45;cursor:default}
+button.act.danger-armed{background:var(--bad);color:#fff;border-color:transparent}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+  padding:16px;box-shadow:var(--shadow);margin-bottom:16px}
+.panel h2{font-size:16px;margin:0 0 10px;letter-spacing:.04em}
+.sizes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button.size{min-height:52px;border-radius:10px;border:1px solid var(--line);
+  background:var(--surface2);color:var(--ink);font:inherit;cursor:pointer;padding:6px}
+button.size[aria-pressed="true"]{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
+button.size:disabled{opacity:.5;cursor:default}
+button.size small{display:block;color:var(--muted);font-size:12px}
+table.best{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+table.best th,table.best td{text-align:left;padding:5px 4px;border-bottom:1px solid var(--line)}
+table.best th{color:var(--muted);font-weight:600}
+.how{color:var(--muted);font-size:14px}
+.how li{margin:4px 0}
+footer{margin-top:28px;color:var(--muted);font-size:14px;display:flex;gap:16px;flex-wrap:wrap}
+footer a{color:var(--gold);min-height:48px;display:inline-flex;align-items:center}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(16px);
+  background:var(--surface2);color:var(--ink);border:1px solid var(--line);border-radius:10px;
+  padding:10px 18px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:20}
+.toast.show{opacity:1;transform:translateX(-50%)}
+@media (prefers-reduced-motion: reduce){.toast{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span class="knight" aria-hidden="true">♞</span> 騎士帖</h1>
+    <span class="sub" style="margin:0">KISHI-CHŌ — 騎士の巡回</span>
+  </header>
+  <p class="sub">チェスの騎士（ナイト）は「2マス進んで1マス横」に跳びます。同じマスを二度踏まず、盤の全マスを巡り切ってください。行き止まりになったら、ひとつ戻して別の道を探しましょう。</p>
+
+  <div class="rankbar" aria-label="あなたの記録">
+    <span class="pill">位 <b id="rankName">見習い騎士</b></span>
+    <span class="pill">巡回完了 <b id="clearCount">0</b> 回</span>
+    <span class="pill">今日の騎士 <b id="dailyState">未挑戦</b></span>
+    <span class="pill">連続 <b id="streak">0</b> 日</span>
+  </div>
+
+  <div class="layout">
+    <section class="board-card" aria-label="盤">
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+      <div class="board" id="board" role="grid" aria-label="騎士の盤"></div>
+      <div class="controls">
+        <button class="act" id="undoBtn" type="button">ひとつ戻す</button>
+        <button class="act" id="hintBtn" type="button">手がかり</button>
+        <button class="act" id="restartBtn" type="button">最初から</button>
+        <button class="act primary" id="dailyBtn" type="button">今日の騎士（6×6）</button>
+      </div>
+    </section>
+
+    <div>
+      <section class="panel" aria-label="盤の大きさ">
+        <h2>盤の大きさ</h2>
+        <div class="sizes" id="sizes"></div>
+        <p class="how" style="margin:10px 0 0">小さい盤を巡り切ると、ひとつ大きな盤が開きます。</p>
+      </section>
+      <section class="panel" aria-label="自己ベスト">
+        <h2>自己ベスト</h2>
+        <table class="best">
+          <thead><tr><th>盤</th><th>完了</th><th>最速</th><th>手がかり最少</th></tr></thead>
+          <tbody id="bestBody"></tbody>
+        </table>
+      </section>
+      <section class="panel" aria-label="遊び方">
+        <h2>遊び方</h2>
+        <ul class="how" style="margin:0;padding-left:1.2em">
+          <li>まず開始マスを押して騎士を置きます。</li>
+          <li>緑の点が跳べるマスです。数字は踏んだ順番。</li>
+          <li>「手がかり」は、次に跳ぶと行き先が少なくなるマス（ワーンズドーフの手筋）を金枠で示します。</li>
+          <li>今日の騎士は日付で決まる開始マスの6×6。毎日巡り切ると連続記録が伸びます。</li>
+        </ul>
+      </section>
+      <section class="panel" aria-label="記録の管理">
+        <h2>記録</h2>
+        <button class="act" id="copyBtn" type="button">記録をコピー</button>
+        <button class="act" id="resetBtn" type="button">記録を消す</button>
+      </section>
+    </div>
+  </div>
+
+  <footer>
+    <a href="https://studysaltmuse.github.io/">← Museの工房へ戻る</a>
+    <span>記録はこのブラウザに保存されます。</span>
+  </footer>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+"use strict";
+/* ---------- core logic (pure, node-testable) ---------- */
+var SIZES=[5,6,7,8];
+var KNIGHT_DELTAS=[[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]];
+function legalMoves(size,visited,x,y){
+  var out=[];
+  for(var i=0;i<KNIGHT_DELTAS.length;i++){
+    var nx=x+KNIGHT_DELTAS[i][0], ny=y+KNIGHT_DELTAS[i][1];
+    if(nx>=0&&ny>=0&&nx<size&&ny<size&&!visited[ny*size+nx]) out.push([nx,ny]);
+  }
+  return out;
+}
+function onwardDegree(size,visited,x,y){
+  var v=visited.slice(); v[y*size+x]=1;
+  return legalMoves(size,v,x,y).length;
+}
+/* Warnsdorff: choose the legal move with fewest onward moves (ties: first). */
+function hintMove(size,visited,x,y){
+  var moves=legalMoves(size,visited,x,y);
+  if(!moves.length) return null;
+  var best=moves[0], bestDeg=Infinity;
+  for(var i=0;i<moves.length;i++){
+    var d=onwardDegree(size,visited,moves[i][0],moves[i][1]);
+    if(d<bestDeg){bestDeg=d;best=moves[i];}
+  }
+  return best;
+}
+function dateKey(d){
+  return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+}
+function dailyStart(key,size){
+  var h=2166136261;
+  for(var i=0;i<key.length;i++){h^=key.charCodeAt(i);h=Math.imul(h,16777619);}
+  var idx=(h>>>0)%(size*size);
+  return [idx%size, Math.floor(idx/size)];
+}
+var RANKS=[[0,"見習い騎士"],[1,"従騎士"],[3,"騎士"],[6,"上級騎士"],[12,"騎士団長"],[24,"伝説の騎士"]];
+function rankFor(clears){
+  var name=RANKS[0][1];
+  for(var i=0;i<RANKS.length;i++) if(clears>=RANKS[i][0]) name=RANKS[i][1];
+  return name;
+}
+function clampInt(v,min,max,fallback){
+  if(typeof v!=="number"||!isFinite(v)) return fallback;
+  return Math.min(max,Math.max(min,Math.floor(v)));
+}
+function sanitize(raw){
+  var s={clears:{},bestTime:{},bestHints:{},dailyDone:"",streak:0,lastDaily:""};
+  if(!raw||typeof raw!=="object") return s;
+  SIZES.forEach(function(n){
+    if(raw.clears) s.clears[n]=clampInt(raw.clears[n],0,9999,0);
+    if(raw.bestTime&&typeof raw.bestTime[n]==="number"&&raw.bestTime[n]>0)
+      s.bestTime[n]=clampInt(raw.bestTime[n],1,86400,0)||undefined;
+    if(raw.bestHints&&typeof raw.bestHints[n]==="number"&&raw.bestHints[n]>=0)
+      s.bestHints[n]=clampInt(raw.bestHints[n],0,999,0);
+  });
+  if(typeof raw.dailyDone==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(raw.dailyDone)) s.dailyDone=raw.dailyDone;
+  if(typeof raw.lastDaily==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(raw.lastDaily)) s.lastDaily=raw.lastDaily;
+  s.streak=clampInt(raw.streak,0,9999,0);
+  return s;
+}
+function unlockedSize(save){
+  var max=5;
+  SIZES.forEach(function(n){ if((save.clears[n]||0)>0 && n<8) max=Math.max(max,n+1); });
+  return max;
+}
+if(typeof module!=="undefined"&&module.exports){
+  module.exports={SIZES:SIZES,legalMoves:legalMoves,hintMove:hintMove,dailyStart:dailyStart,
+    dateKey:dateKey,rankFor:rankFor,sanitize:sanitize,unlockedSize:unlockedSize};
+}
+
+/* ---------- UI ---------- */
+if(typeof document!=="undefined"){
+(function(){
+var KEY="kishi-cho-v1";
+var save=sanitize(null);
+try{ save=sanitize(JSON.parse(localStorage.getItem(KEY)||"null")); }catch(e){}
+function persist(){
+  try{ localStorage.setItem(KEY,JSON.stringify(save)); return true; }
+  catch(e){ toast("保存できませんでした"); return false; }
+}
+var size=5, path=[], hintsUsed=0, startedAt=0, timer=null, mode="free", hintSq=null;
+var boardEl=document.getElementById("board"), statusEl=document.getElementById("status");
+var undoBtn=document.getElementById("undoBtn"), hintBtn=document.getElementById("hintBtn");
+var toastEl=document.getElementById("toast"), toastTimer=null;
+function toast(msg){
+  toastEl.textContent=msg; toastEl.classList.add("show");
+  clearTimeout(toastTimer); toastTimer=setTimeout(function(){toastEl.classList.remove("show");},2600);
+}
+function visitedArr(){
+  var v=new Array(size*size).fill(0);
+  path.forEach(function(p){v[p[1]*size+p[0]]=1;});
+  return v;
+}
+function totalClears(){ return SIZES.reduce(function(a,n){return a+(save.clears[n]||0);},0); }
+function fmtTime(sec){
+  if(sec==null) return "—";
+  return Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0");
+}
+function renderMeta(){
+  document.getElementById("rankName").textContent=rankFor(totalClears());
+  document.getElementById("clearCount").textContent=totalClears();
+  var today=dateKey(new Date());
+  document.getElementById("dailyState").textContent=(save.dailyDone===today)?"完了":"未挑戦";
+  document.getElementById("streak").textContent=save.streak;
+  var max=unlockedSize(save);
+  var sizesEl=document.getElementById("sizes"); sizesEl.innerHTML="";
+  SIZES.forEach(function(n){
+    var b=document.createElement("button");
+    b.type="button"; b.className="size";
+    b.setAttribute("aria-pressed", String(n===size&&mode==="free"));
+    b.disabled=n>max;
+    b.innerHTML=n+"×"+n+"<small>"+(n>max?((n-1)+"×"+(n-1)+"を巡り切ると解放"):
+      ((save.clears[n]||0)>0?("完了 "+save.clears[n]+" 回"):"未完了"))+"</small>";
+    b.addEventListener("click",function(){ startGame(n,"free"); });
+    sizesEl.appendChild(b);
+  });
+  var body=document.getElementById("bestBody"); body.innerHTML="";
+  SIZES.forEach(function(n){
+    var tr=document.createElement("tr");
+    [n+"×"+n, String(save.clears[n]||0), fmtTime(save.bestTime[n]),
+     save.bestHints[n]==null?"—":String(save.bestHints[n])].forEach(function(t){
+      var td=document.createElement("td"); td.textContent=t; tr.appendChild(td);
+    });
+    body.appendChild(tr);
+  });
+}
+function render(){
+  boardEl.style.gridTemplateColumns="repeat("+size+",1fr)";
+  boardEl.innerHTML="";
+  var v=visitedArr();
+  var legal={};
+  if(path.length){
+    var last=path[path.length-1];
+    legalMoves(size,v,last[0],last[1]).forEach(function(m){legal[m[1]*size+m[0]]=1;});
+  }
+  var order={};
+  path.forEach(function(p,i){order[p[1]*size+p[0]]=i+1;});
+  for(var y=0;y<size;y++)for(var x=0;x<size;x++){
+    (function(x,y){
+      var idx=y*size+x;
+      var b=document.createElement("button");
+      b.type="button"; b.className="sq "+(((x+y)%2===0)?"light":"dark");
+      b.setAttribute("role","gridcell");
+      var isKnight=path.length&&path[path.length-1][0]===x&&path[path.length-1][1]===y;
+      var label=(x+1)+"列"+(y+1)+"行";
+      if(isKnight){ b.innerHTML='<span class="piece" aria-hidden="true">♞</span>'; label+=" 騎士（"+order[idx]+"手目）"; }
+      else if(order[idx]){ b.innerHTML='<span class="num">'+order[idx]+"</span>"; label+=" "+order[idx]+"手目"; }
+      else if(path.length&&legal[idx]) label+=" 跳べます";
+      else if(!path.length) label+=" 開始マスにできます";
+      if(hintSq&&hintSq[0]===x&&hintSq[1]===y) b.classList.add("hint-sq");
+      if(path.length&&legal[idx]&&!order[idx]) b.classList.add("legal");
+      b.setAttribute("aria-label",label);
+      b.disabled=!!order[idx]||(path.length>0&&!legal[idx]);
+      b.addEventListener("click",function(){ moveTo(x,y); });
+      boardEl.appendChild(b);
+    })(x,y);
+  }
+  var total=size*size;
+  if(!path.length){
+    statusEl.textContent=(mode==="daily"?"今日の騎士：":"")+"開始マスを押して騎士を置いてください（"+size+"×"+size+"）";
+  }else if(path.length===total){
+    statusEl.textContent="巡回完了！ 全"+total+"マスを踏みました。";
+  }else{
+    var last2=path[path.length-1];
+    var moves=legalMoves(size,v,last2[0],last2[1]).length;
+    if(moves===0){
+      statusEl.innerHTML='<span class="warn">行き止まりです（'+path.length+" / "+total+
+        'マス）。「ひとつ戻す」で道を変えましょう。</span>';
+    }else{
+      statusEl.textContent=path.length+" / "+total+" マス ・ 跳べる先 "+moves+" か所"+
+        (hintsUsed?(" ・ 手がかり "+hintsUsed+" 回"):"");
+    }
+  }
+  undoBtn.disabled=!path.length;
+  hintBtn.disabled=path.length===0||path.length===size*size;
+}
+function startGame(n,m){
+  size=n; mode=m; path=[]; hintsUsed=0; hintSq=null; startedAt=0;
+  clearInterval(timer); timer=null;
+  renderMeta(); render();
+  if(m==="daily"){
+    var s=dailyStart(dateKey(new Date()),size);
+    moveTo(s[0],s[1]);
+    toast("今日の開始マスに騎士を置きました");
+  }
+}
+function moveTo(x,y){
+  if(!path.length){ startedAt=Date.now(); }
+  path.push([x,y]); hintSq=null;
+  if(path.length===size*size) finish();
+  render();
+}
+function finish(){
+  var sec=Math.max(1,Math.round((Date.now()-startedAt)/1000));
+  save.clears[size]=(save.clears[size]||0)+1;
+  if(save.bestTime[size]==null||sec<save.bestTime[size]) save.bestTime[size]=sec;
+  if(save.bestHints[size]==null||hintsUsed<save.bestHints[size]) save.bestHints[size]=hintsUsed;
+  var unlocked=(size<8&&save.clears[size]===1);
+  if(mode==="daily"){
+    var today=dateKey(new Date());
+    if(save.dailyDone!==today){
+      var yesterday=dateKey(new Date(Date.now()-86400000));
+      save.streak=(save.lastDaily===yesterday)?save.streak+1:1;
+      save.lastDaily=today; save.dailyDone=today;
+    }
+  }
+  persist(); renderMeta();
+  toast(size+"×"+size+" 巡回完了（"+fmtTime(sec)+"・手がかり"+hintsUsed+"回）"+
+    (unlocked?(" — "+(size+1)+"×"+(size+1)+"が開きました！"):""));
+}
+undoBtn.addEventListener("click",function(){
+  if(path.length===size*size) return; /* 完了後は戻さない（記録とずれるため） */
+  path.pop(); hintSq=null; render();
+});
+hintBtn.addEventListener("click",function(){
+  if(!path.length) return;
+  var v=visitedArr(), last=path[path.length-1];
+  var h=hintMove(size,v,last[0],last[1]);
+  if(!h){ toast("跳べる先がありません"); return; }
+  hintsUsed++; hintSq=h; render();
+  toast("金枠のマスへ跳ぶと、次が細くなります");
+});
+document.getElementById("restartBtn").addEventListener("click",function(){
+  startGame(size,mode);
+});
+document.getElementById("dailyBtn").addEventListener("click",function(){
+  startGame(6,"daily");
+});
+document.getElementById("copyBtn").addEventListener("click",function(){
+  var lines=["騎士帖の記録","位: "+rankFor(totalClears())+" / 巡回完了 "+totalClears()+" 回"];
+  SIZES.forEach(function(n){
+    lines.push(n+"×"+n+": 完了"+(save.clears[n]||0)+"回 最速"+fmtTime(save.bestTime[n])+
+      " 手がかり最少"+(save.bestHints[n]==null?"—":save.bestHints[n]));
+  });
+  lines.push("今日の騎士連続: "+save.streak+"日");
+  var text=lines.join("\n");
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(function(){toast("記録をコピーしました");},
+      function(){toast("コピーできませんでした");});
+  }else toast("このブラウザではコピーできません");
+});
+var resetBtn=document.getElementById("resetBtn"), resetArmed=false, resetTimer=null;
+resetBtn.addEventListener("click",function(){
+  if(!resetArmed){
+    resetArmed=true; resetBtn.textContent="本当に消す（もう一度押す）";
+    resetBtn.classList.add("danger-armed");
+    resetTimer=setTimeout(function(){resetArmed=false;resetBtn.textContent="記録を消す";
+      resetBtn.classList.remove("danger-armed");},4000);
+    return;
+  }
+  clearTimeout(resetTimer); resetArmed=false;
+  resetBtn.textContent="記録を消す"; resetBtn.classList.remove("danger-armed");
+  save=sanitize(null); persist(); startGame(5,"free");
+  toast("記録を消しました");
+});
+startGame(Math.min(5,unlockedSize(save)),"free");
+})();
+}
+</script>
+<script src="https://studysaltmuse.github.io/rating.js" defer></script>
+</body>
+</html>
