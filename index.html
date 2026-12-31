@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#1d2433">
 <meta name="color-scheme" content="dark light">
 <title>騎士帖（Kishi-chō）— 騎士の巡回</title>
-<meta name="description" content="チェスの騎士で盤の全マスを一度ずつ巡るパズル。5×5から8×8まで解放、今日の騎士、自己ベストと位。">
+<meta name="description" content="チェスの騎士で盤の全マスを一度ずつ巡るパズル。5×5から8×8まで解放、閉じた巡回の印、今日の騎士、自己ベストと位。">
 <style>
 :root{
   --bg:#141926; --surface:#1d2433; --surface2:#252e42; --ink:#f2ead8; --muted:#b9b29e;
@@ -53,6 +53,7 @@ h1 .knight{color:var(--gold)}
   background:rgba(38,90,40,.55);pointer-events:none}
 .sq.legal:hover{filter:brightness(1.08)}
 .sq.hint-sq{outline:3px solid var(--gold);outline-offset:-3px}
+.sq.start-sq{box-shadow:inset 0 0 0 3px rgba(217,164,65,.85)}
 .sq:disabled{cursor:default}
 .sq:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .controls{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;justify-content:center}
@@ -98,6 +99,7 @@ footer a{color:var(--gold);min-height:48px;display:inline-flex;align-items:cente
     <span class="pill">巡回完了 <b id="clearCount">0</b> 回</span>
     <span class="pill">今日の騎士 <b id="dailyState">未挑戦</b></span>
     <span class="pill">連続 <b id="streak">0</b> 日</span>
+    <span class="pill">閉じた巡回 <b id="closedCount">0</b> 回</span>
   </div>
 
   <div class="layout">
@@ -121,7 +123,7 @@ footer a{color:var(--gold);min-height:48px;display:inline-flex;align-items:cente
       <section class="panel" aria-label="自己ベスト">
         <h2>自己ベスト</h2>
         <table class="best">
-          <thead><tr><th>盤</th><th>完了</th><th>最速</th><th>手がかり最少</th></tr></thead>
+          <thead><tr><th>盤</th><th>完了</th><th>閉</th><th>最速</th><th>手がかり最少</th></tr></thead>
           <tbody id="bestBody"></tbody>
         </table>
       </section>
@@ -132,6 +134,7 @@ footer a{color:var(--gold);min-height:48px;display:inline-flex;align-items:cente
           <li>緑の点が跳べるマスです。数字は踏んだ順番。</li>
           <li>「手がかり」は、次に跳ぶと行き先が少なくなるマス（ワーンズドーフの手筋）を金枠で示します。</li>
           <li>今日の騎士は日付で決まる開始マスの6×6。毎日巡り切ると連続記録が伸びます。</li>
+          <li>最後のマスから開始マス（金色の枠）へ跳び戻れれば「閉じた巡回」。偶数マスの盤（6×6・8×8）でだけ起こり、途中で閉じられなくなると知らせます。</li>
         </ul>
       </section>
       <section class="panel" aria-label="記録の管理">
@@ -177,6 +180,38 @@ function hintMove(size,visited,x,y){
   }
   return best;
 }
+function isKnightMove(ax,ay,bx,by){
+  var dx=Math.abs(ax-bx), dy=Math.abs(ay-by);
+  return (dx===1&&dy===2)||(dx===2&&dy===1);
+}
+/* Closed tour: full tour whose last square is a knight move from the first.
+   Only possible on even-square boards (knight alternates colour each move). */
+function isClosedTour(size,path){
+  if(!path||path.length!==size*size||path.length<2) return false;
+  var seen={}, i, key;
+  for(i=0;i<path.length;i++){
+    key=path[i][1]*size+path[i][0];
+    if(seen[key]) return false;
+    seen[key]=1;
+    if(i>0&&!isKnightMove(path[i-1][0],path[i-1][1],path[i][0],path[i][1])) return false;
+  }
+  return isKnightMove(path[0][0],path[0][1],path[path.length-1][0],path[path.length-1][1]);
+}
+/* Necessary condition while playing: the final square must be a knight
+   neighbour of the start, so one such neighbour must stay unvisited
+   until the end. Returns "closed" | "possible" | "impossible". */
+function closedState(size,path){
+  if((size*size)%2===1) return "impossible";
+  if(!path||!path.length) return "possible";
+  if(path.length===size*size) return isClosedTour(size,path)?"closed":"impossible";
+  var start=path[0], visited={}, i;
+  for(i=0;i<path.length;i++) visited[path[i][1]*size+path[i][0]]=1;
+  for(i=0;i<KNIGHT_DELTAS.length;i++){
+    var nx=start[0]+KNIGHT_DELTAS[i][0], ny=start[1]+KNIGHT_DELTAS[i][1];
+    if(nx>=0&&ny>=0&&nx<size&&ny<size&&!visited[ny*size+nx]) return "possible";
+  }
+  return "impossible";
+}
 function dateKey(d){
   return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
 }
@@ -197,10 +232,11 @@ function clampInt(v,min,max,fallback){
   return Math.min(max,Math.max(min,Math.floor(v)));
 }
 function sanitize(raw){
-  var s={clears:{},bestTime:{},bestHints:{},dailyDone:"",streak:0,lastDaily:""};
+  var s={clears:{},closed:{},bestTime:{},bestHints:{},dailyDone:"",streak:0,lastDaily:""};
   if(!raw||typeof raw!=="object") return s;
   SIZES.forEach(function(n){
     if(raw.clears) s.clears[n]=clampInt(raw.clears[n],0,9999,0);
+    if(raw.closed) s.closed[n]=Math.min(s.clears[n]||0,clampInt(raw.closed[n],0,9999,0));
     if(raw.bestTime&&typeof raw.bestTime[n]==="number"&&raw.bestTime[n]>0)
       s.bestTime[n]=clampInt(raw.bestTime[n],1,86400,0)||undefined;
     if(raw.bestHints&&typeof raw.bestHints[n]==="number"&&raw.bestHints[n]>=0)
@@ -218,7 +254,8 @@ function unlockedSize(save){
 }
 if(typeof module!=="undefined"&&module.exports){
   module.exports={SIZES:SIZES,legalMoves:legalMoves,hintMove:hintMove,dailyStart:dailyStart,
-    dateKey:dateKey,rankFor:rankFor,sanitize:sanitize,unlockedSize:unlockedSize};
+    dateKey:dateKey,rankFor:rankFor,sanitize:sanitize,unlockedSize:unlockedSize,
+    isKnightMove:isKnightMove,isClosedTour:isClosedTour,closedState:closedState};
 }
 
 /* ---------- UI ---------- */
@@ -245,6 +282,7 @@ function visitedArr(){
   return v;
 }
 function totalClears(){ return SIZES.reduce(function(a,n){return a+(save.clears[n]||0);},0); }
+function totalClosed(){ return SIZES.reduce(function(a,n){return a+(save.closed[n]||0);},0); }
 function fmtTime(sec){
   if(sec==null) return "—";
   return Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0");
@@ -255,6 +293,7 @@ function renderMeta(){
   var today=dateKey(new Date());
   document.getElementById("dailyState").textContent=(save.dailyDone===today)?"完了":"未挑戦";
   document.getElementById("streak").textContent=save.streak;
+  document.getElementById("closedCount").textContent=totalClosed();
   var max=unlockedSize(save);
   var sizesEl=document.getElementById("sizes"); sizesEl.innerHTML="";
   SIZES.forEach(function(n){
@@ -270,7 +309,7 @@ function renderMeta(){
   var body=document.getElementById("bestBody"); body.innerHTML="";
   SIZES.forEach(function(n){
     var tr=document.createElement("tr");
-    [n+"×"+n, String(save.clears[n]||0), fmtTime(save.bestTime[n]),
+    [n+"×"+n, String(save.clears[n]||0), String(save.closed[n]||0), fmtTime(save.bestTime[n]),
      save.bestHints[n]==null?"—":String(save.bestHints[n])].forEach(function(t){
       var td=document.createElement("td"); td.textContent=t; tr.appendChild(td);
     });
@@ -301,6 +340,7 @@ function render(){
       else if(path.length&&legal[idx]) label+=" 跳べます";
       else if(!path.length) label+=" 開始マスにできます";
       if(hintSq&&hintSq[0]===x&&hintSq[1]===y) b.classList.add("hint-sq");
+      if(path.length>1&&path[0][0]===x&&path[0][1]===y){ b.classList.add("start-sq"); label+=" 開始マス"; }
       if(path.length&&legal[idx]&&!order[idx]) b.classList.add("legal");
       b.setAttribute("aria-label",label);
       b.disabled=!!order[idx]||(path.length>0&&!legal[idx]);
@@ -312,7 +352,9 @@ function render(){
   if(!path.length){
     statusEl.textContent=(mode==="daily"?"今日の騎士：":"")+"開始マスを押して騎士を置いてください（"+size+"×"+size+"）";
   }else if(path.length===total){
-    statusEl.textContent="巡回完了！ 全"+total+"マスを踏みました。";
+    statusEl.textContent=isClosedTour(size,path)?
+      "閉じた巡回！ 全"+total+"マスを踏み、開始マスへ跳び戻れます。":
+      "巡回完了！ 全"+total+"マスを踏みました。";
   }else{
     var last2=path[path.length-1];
     var moves=legalMoves(size,v,last2[0],last2[1]).length;
@@ -320,7 +362,9 @@ function render(){
       statusEl.innerHTML='<span class="warn">行き止まりです（'+path.length+" / "+total+
         'マス）。「ひとつ戻す」で道を変えましょう。</span>';
     }else{
+      var cs=closedState(size,path);
       statusEl.textContent=path.length+" / "+total+" マス ・ 跳べる先 "+moves+" か所"+
+        ((size*size)%2===0?(cs==="possible"?" ・ 閉じた巡回まだ可能":" ・ 閉じた巡回はもう不可"):"")+
         (hintsUsed?(" ・ 手がかり "+hintsUsed+" 回"):"");
     }
   }
@@ -346,6 +390,8 @@ function moveTo(x,y){
 function finish(){
   var sec=Math.max(1,Math.round((Date.now()-startedAt)/1000));
   save.clears[size]=(save.clears[size]||0)+1;
+  var closed=isClosedTour(size,path);
+  if(closed) save.closed[size]=(save.closed[size]||0)+1;
   if(save.bestTime[size]==null||sec<save.bestTime[size]) save.bestTime[size]=sec;
   if(save.bestHints[size]==null||hintsUsed<save.bestHints[size]) save.bestHints[size]=hintsUsed;
   var unlocked=(size<8&&save.clears[size]===1);
@@ -358,7 +404,7 @@ function finish(){
     }
   }
   persist(); renderMeta();
-  toast(size+"×"+size+" 巡回完了（"+fmtTime(sec)+"・手がかり"+hintsUsed+"回）"+
+  toast(size+"×"+size+(closed?" 閉じた巡回！":" 巡回完了")+"（"+fmtTime(sec)+"・手がかり"+hintsUsed+"回）"+
     (unlocked?(" — "+(size+1)+"×"+(size+1)+"が開きました！"):""));
 }
 undoBtn.addEventListener("click",function(){
@@ -382,7 +428,7 @@ document.getElementById("dailyBtn").addEventListener("click",function(){
 document.getElementById("copyBtn").addEventListener("click",function(){
   var lines=["騎士帖の記録","位: "+rankFor(totalClears())+" / 巡回完了 "+totalClears()+" 回"];
   SIZES.forEach(function(n){
-    lines.push(n+"×"+n+": 完了"+(save.clears[n]||0)+"回 最速"+fmtTime(save.bestTime[n])+
+    lines.push(n+"×"+n+": 完了"+(save.clears[n]||0)+"回 閉じた巡回"+(save.closed[n]||0)+"回 最速"+fmtTime(save.bestTime[n])+
       " 手がかり最少"+(save.bestHints[n]==null?"—":save.bestHints[n]));
   });
   lines.push("今日の騎士連続: "+save.streak+"日");
